@@ -51,6 +51,7 @@ import numpy as np
 import rospy
 import yaml
 
+from osx_ur5e import go_home
 from osx_ur5e.action_limits import DeltaActionLimiter
 from osx_ur5e.keyboard import ExitKeys
 from osx_ur5e.policy import Policy, RobotState
@@ -828,7 +829,11 @@ def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', type=Path, default=None, help='Controller YAML; a policy launch defaults to the retained C2 YAML')
     parser.add_argument('--mouse-only', action='store_true', help='Read mouse only; no ROS/Arm initialization')
-    parser.add_argument('--home-config', type=Path, help='Saved Home JSON; startup does not move Home')
+    parser.add_argument('--home-config', type=Path, default=None,
+                        help='YAML with home.joints and named poses (default: config/control_fdcc.yaml)')
+    parser.add_argument('--pose', default=None,
+                        help="Home for this launch: 'home' or a name from the poses section of --home-config; "
+                             'startup does not move Home')
     parser.add_argument('--home-trigger', choices=('both-hold', 'other-toggle'), default='both-hold')
     parser.add_argument('--home-timeout-s', type=float, default=30.)
     parser.add_argument('--system', choices=(
@@ -841,7 +846,7 @@ def parse_arguments(argv):
     args = parser.parse_args(argv)
     if not 0 < args.home_timeout_s <= 120:
         parser.error('--home-timeout-s must be finite and in (0, 120]')
-    if args.mouse_only and (args.system or args.home_config or args.teacher):
+    if args.mouse_only and (args.system or args.home_config or args.pose or args.teacher):
         parser.error('--mouse-only cannot select a policy or Home')
     if args.teacher and not args.system:
         parser.error('--teacher requires --system')
@@ -868,17 +873,6 @@ def policy_bridge():
             break
     from osx_softwrist_bridge import spacemouse_policy
     return spacemouse_policy
-
-
-def home_bridge():
-    # Manual teleoperation can select Home without loading policy/model modules.
-    for parent in Path(__file__).resolve().parents:
-        bridge = parent / "bridge/src"
-        if (bridge / "osx_softwrist_bridge/spacemouse_home.py").is_file():
-            sys.path.insert(0, str(bridge))
-            break
-    from osx_softwrist_bridge import spacemouse_home
-    return spacemouse_home
 
 
 def preflight_selected_policy(args):
@@ -908,8 +902,12 @@ def main():
     if args.system and SpaceMouseController.validate_target_management(cfg) is None:
         raise ValueError('C2_HANDOFF_REQUIRES_C2_TARGET_MANAGEMENT')
     home_selection = None
-    if args.home_config:
-        cfg, home_selection = home_bridge().select_home(args.home_config, cfg)
+    if args.home_config or args.pose:
+        # Same pose source as scripts/go_home.py. Only the Home joints of this launch change.
+        home_config = args.home_config or DEFAULT_CONFIG
+        home_selection = dict(name=args.pose or 'home', path=str(home_config))
+        joints = go_home.target_joints(yaml.safe_load(home_config.read_text()), home_selection['name'])
+        cfg = dict(cfg, home=dict(cfg['home'], joints=joints.tolist()))
         gesture = "code LEFT solo press-release returns Home" if args.home_trigger == "other-toggle" else "LEFT+RIGHT hold returns Home"
         print(f"Home selected for this launch: {home_selection['name']} ({home_selection['path']}); "
               f"{gesture}; startup does not move Home.", flush=True)
@@ -942,17 +940,13 @@ def main():
             run_mouse_only(mouse)
             return
         rospy.init_node("spacemouse_control_fdcc")
-        if home_selection is not None:
-            home_selection = home_bridge().verify_selected_home(home_selection, rospy)
         if args.policy_config or args.system:
             policy = load_selected_policy(args)
-            if args.config != DEFAULT_CONFIG:
-                controller_receipt = home_bridge().record_controller_config(
+            if args.config != DEFAULT_CONFIG or home_selection is not None:
+                # The effective config holds the Home joints selected for this launch.
+                controller_receipt = policy_bridge().record_controller_config(
                     args.config, controller_config_data, source_controller_config, cfg, policy.output)
                 rospy.loginfo(f"Selected controller config: {controller_receipt}")
-            if home_selection is not None:
-                home_receipt = home_bridge().record_home_selection(home_selection, policy.output)
-                rospy.loginfo(f"Selected Home {home_selection['name']}: {home_receipt}")
             mode = "motion enabled" if args.execute_native_policy or args.system else "observation only"
             trigger = ("RIGHT tap-release starts / RIGHT press stops (no F/T zero); LEFT also stops"
                        if args.policy_trigger == "right-toggle" else "LEFT hold starts / release stops; RIGHT zeros F/T")

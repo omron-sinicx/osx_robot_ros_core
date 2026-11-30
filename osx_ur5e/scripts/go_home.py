@@ -9,7 +9,7 @@ Nothing moves without --execute and a typed confirmation.
   rosrun osx_ur5e go_home.py --rviz                # also animate the move in RViz
   rosrun osx_ur5e go_home.py --execute             # move after confirmation
 
-Poses and limits come from config/control_fdcc.yaml (or --config). The move is a
+Poses and limits come from config/control_fdcc.yaml (or --home-config). The move is a
 straight joint-space interpolation; it is not collision checked. It is refused when
 any joint is further than the delta cap from the target, so a large or unexpected
 reconfiguration needs an explicit --max-delta-deg.
@@ -38,7 +38,8 @@ PREVIEW_NAMESPACE = "go_home_preview"
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="controller YAML with home.joints and poses")
+    parser.add_argument("--home-config", "--config", dest="config", type=Path, default=DEFAULT_CONFIG,
+                        help="YAML with home.joints, the poses section and the go_home limits")
     parser.add_argument("--pose", default="home", help="'home' (home.joints) or a name from the poses section")
     parser.add_argument("--max-delta-deg", type=float, help="per-joint delta cap for this run (default: go_home.max_joint_delta_deg)")
     parser.add_argument("--speed-scale", type=float, default=1.0, help="scale the configured joint speed, 0.1 to 2")
