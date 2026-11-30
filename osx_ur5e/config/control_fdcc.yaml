@@ -43,13 +43,18 @@ safety:
   max_torque: 5.0                       # Nm
 
 home:
-  # Active 2026-11-05: TEST_HOME_20261105_04, measured 14:07:54 JST.
-  # Source: configs/rri/local/test-home-20261105_04.json (joints + driver TF evidence).
-  # The controller uses FK of these joints in base_link/tool0; the saved driver TF
-  # remains base/tool0_controller in robot-home.json, not a copied control-frame pose.
-  # partner_home / 夥伴位置: configs/rri/local/home-backups/20261029_before_10_28_temp_home/control_fdcc.yaml
   joints: [1.2509270906448364, -1.0848901134780427, 0.7676413694964808, -1.2516630750945588, -1.5621627012835901, 0.49594929814338684]
   max_linear_speed: 0.03                # m/s
   max_angular_speed_deg: 10.0           # deg/s
   position_tolerance: 0.002
   orientation_tolerance_deg: 1.0
+
+go_home:                                # scripts/go_home.py: joint-space move with the joint trajectory controller
+  max_joint_delta_deg: 40.0             # refuse to move when any joint is further than this from the target
+  max_joint_speed_deg: 3.0              # deg/s peak joint speed
+  max_joint_acceleration_deg: 6.0       # deg/s^2 peak joint acceleration
+  min_duration_s: 5.0                   # shortest allowed move time
+
+poses:                                  # extra named joint poses [rad] for go_home.py --pose NAME
+  # Policy start pose "Successful Start Position Test 1", measured 2026-11-17T10:42:25.371871+09:00.
+  test1: [1.3305965662002563, -1.398562417631485, 1.4316061178790491, -1.5899936161436976, -1.564448658620016, 0.5806766748428345]

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- RViz preview for scripts/go_home.py. Shows the live robot and a translucent copy
+     that replays the planned move. Display only: nothing here commands the robot.
+     Started by `rosrun osx_ur5e go_home.py with the rviz option`. -->
+<launch>
+  <!-- Root link of the robot description; the copy is attached to it. -->
+  <arg name="root_link" default="world" />
+
+  <!-- TF of the copy, published under the go_home_preview/ prefix from the joint
+       states that go_home.py publishes on go_home_preview/joint_states. -->
+  <node ns="go_home_preview" name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher">
+    <remap from="robot_description" to="/robot_description" />
+    <param name="tf_prefix" value="go_home_preview" />
+  </node>
+
+  <node name="go_home_preview_root" pkg="tf2_ros" type="static_transform_publisher"
+        args="0 0 0 0 0 0 1 $(arg root_link) go_home_preview/$(arg root_link)" />
+
+  <node name="go_home_preview_rviz" pkg="rviz" type="rviz" required="true"
+        args="-d $(find osx_ur5e)/config/go_home_preview.rviz" />
+</launch>

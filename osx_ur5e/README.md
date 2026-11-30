@@ -103,6 +103,19 @@ rosrun ur_control joint_position_keyboard.py
 ```
 Press SPACE to see the key mappings
 
+### Go to a saved pose
+
+`scripts/go_home.py` moves the arm to a saved joint pose with the joint trajectory controller, through the `ur_control` `Arm` interface. Without `--execute` it is a dry run that only reads the joints and prints the move.
+
+```bash
+rosrun osx_ur5e go_home.py                 # dry run to home.joints
+rosrun osx_ur5e go_home.py --pose test1    # a pose from the poses section
+rosrun osx_ur5e go_home.py --rviz          # also replay the planned move in RViz
+rosrun osx_ur5e go_home.py --execute       # move after typing 'yes'
+```
+
+Poses and limits live in `config/control_fdcc.yaml`: `home.joints`, the `poses` section and the `go_home` limits. The move is refused when any joint is further than `go_home.max_joint_delta_deg` (40 degrees) from the target; `--max-delta-deg N` raises the cap for one run. The move is a straight joint-space interpolation and is not collision checked. Stop any program that commands the robot before using `--execute`.
+
 ### Advanced Usage
 
 For advanced robot control using the `arm` interface, see the example script:

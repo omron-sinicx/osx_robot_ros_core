@@ -1,0 +1,58 @@
+Panels:
+  - Class: rviz/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded: ~
+      Splitter Ratio: 0.5
+  - Class: rviz/Views
+    Name: Views
+Preferences:
+  PromptSaveOnExit: false
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 35; 35; 40
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Displays:
+    - Class: rviz/Grid
+      Name: Grid (10 cm)
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 20
+      Color: 100; 100; 110
+      Alpha: 0.5
+      Reference Frame: <Fixed Frame>
+    - Class: rviz/RobotModel
+      Name: Current robot
+      Enabled: true
+      Robot Description: robot_description
+      Alpha: 1
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz/RobotModel
+      Name: Planned move (3x)
+      Enabled: true
+      Robot Description: robot_description
+      TF Prefix: go_home_preview
+      Alpha: 0.45
+      Visual Enabled: true
+      Collision Enabled: false
+  Tools:
+    - Class: rviz/Interact
+    - Class: rviz/MoveCamera
+    - Class: rviz/Select
+  Views:
+    Current:
+      Class: rviz/Orbit
+      Distance: 2
+      Focal Point:
+        X: 0
+        Y: 0.2
+        Z: 0.35
+      Pitch: 0.5
+      Yaw: 0.8
+      Target Frame: base_link
+Window Geometry:
+  Width: 1280
+  Height: 900
