@@ -106,6 +106,10 @@ def main():
         print("Dry run: nothing moved. Add --execute to move.")
         return 0
 
+    # Make sure the External Control program on the pendant is running before moving.
+    if not arm.dashboard_services.activate_ros_control_on_ur():
+        return 0
+
     if arm.running_controller_name not in (None, JOINT_POSITION_TRAJECTORY_CONTROLLER):
         print(f"Refused: '{arm.running_controller_name}' is running. Stop the program that uses it first.",
               file=sys.stderr)
