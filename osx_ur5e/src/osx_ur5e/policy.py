@@ -1,5 +1,7 @@
 """Interface for an autonomous policy run from the SpaceMouse control loop."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -26,9 +28,22 @@ class Policy:
     def reset(self, state: RobotState) -> None:
         """Start a new episode; called each time the operator engages the policy."""
 
-    def act(self, state: RobotState) -> np.ndarray:
-        """Return the (6,) delta for one period: base_link translation [m], rotation vector [rad]."""
+    def act(self, state: RobotState) -> np.ndarray | None:
+        """Return the (6,) delta for one period: base_link translation [m], rotation vector [rad].
+
+        Return None when no new action is available yet. The loop then holds: it keeps the
+        current target while the previous action is still valid (see action_deadline), and
+        otherwise re-anchors the target to the measured pose.
+        """
         raise NotImplementedError
+
+    def action_deadline(self) -> float | None:
+        """time.monotonic() time after which the last returned action must not be executed.
+
+        The loop checks it before every step and drops the rest of the action once it has
+        passed. None means actions do not expire.
+        """
+        return None
 
     def deactivate(self, reason: str = "released") -> None:
         """Cancel pending work on release, homing, tare or fault; must not block."""
