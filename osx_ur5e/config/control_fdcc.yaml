@@ -17,7 +17,7 @@ controller:                             # cartesian_compliance_controller settin
   iterations: 1
 
 spacemouse:
-  operator_yaw_deg: -90.0               # mouse frame rotation about base_link z; check with --mouse-only
+  operator_yaw_deg: 90.0                # mouse frame rotation about base_link z; check with --mouse-only
   deadzone: 0.05                        # fraction of full deflection ignored around rest
   stale_timeout_s: 0.2                  # command zero motion if no HID report arrives for this long
 
@@ -36,7 +36,7 @@ limits:                                 # applied to every commanded step (teleo
   workspace:                            # box for the commanded tool0 position
     x: [-0.25, 0.25]
     y: [0.21, 0.71]
-    z: [0.45, 1.0]
+    z: [0.425, 1.0]
 
 safety:
   max_force: 50.0                       # N; above this, hold the pose until a RIGHT tap
@@ -48,6 +48,20 @@ home:
   max_angular_speed_deg: 10.0           # deg/s
   position_tolerance: 0.002
   orientation_tolerance_deg: 1.0
+
+policy_target_management:               # POLICY only: stop a blocked axis from accumulating target lead
+  enabled: true
+  axes: [x, y, z]
+  action_neutral_band_m: 2.2e-05        # actions smaller than this count as neutral
+  lead_enter_m: 0.002                   # target-to-measured lead at which an axis can be marked blocked
+  lead_exit_m: 0.0005                   # lead below which a blocked axis is released
+  blocked_speed_m_s: 0.002              # measured progress slower than this counts as blocked
+  blocked_duration_s: 0.1               # for at least this long
+  max_observation_gap_s: 0.075          # older evidence is discarded
+
+controller_trace:                       # written by a policy launcher next to its recordings; ignored by teleoperation
+  enabled: true
+  queue_capacity: 4096
 
 go_home:                                # scripts/go_home.py: joint-space move with the joint trajectory controller
   max_joint_delta_deg: 40.0             # refuse to move when any joint is further than this from the target
