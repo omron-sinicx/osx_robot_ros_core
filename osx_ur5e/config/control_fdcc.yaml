@@ -9,11 +9,11 @@ robot:
   ee_link: tool0
 
 controller:                             # cartesian_compliance_controller settings, applied once at start
-  mode: spring-mass-damper              # or "parallel"
-  stiffness: [1000, 1000, 1000, 100, 100, 300]   # N/m, Nm/rad
+  mode: parallel                        # pure position (selection matrix all ones); or "spring-mass-damper"
+  stiffness: [2000, 2000, 2000, 100, 100, 300]   # position-loop gain in parallel mode; N/m, Nm/rad in spring-mass-damper
   p_gains: [0.1, 0.1, 0.1, 1.0, 1.0, 1.0]
   d_gains: [0, 0, 0, 0, 0, 0]
-  error_scale: 0.1
+  error_scale: 1.0
   iterations: 1
 
 spacemouse:
@@ -28,9 +28,9 @@ teleop:
 
 limits:                                 # applied to every commanded step (teleop, policy, homing)
   max_linear_velocity: 0.05             # m/s per axis; also the teleop top speed
-  max_linear_acceleration: 0.5          # m/s^2 per axis
+  max_linear_acceleration: 5.0          # m/s^2 per axis
   max_angular_velocity_deg: 30.0        # deg/s per axis
-  max_angular_acceleration_deg: 180.0   # deg/s^2 per axis
+  max_angular_acceleration_deg: 1440.0  # deg/s^2 per axis
   max_tracking_error: 0.02              # manual/Home target-to-measured lead cap
   policy_tracking_cap_enabled: false   # POLICY default: no target-to-measured lead cap
   workspace:                            # box for the commanded tool0 position
