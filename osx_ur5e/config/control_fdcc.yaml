@@ -25,6 +25,10 @@ teleop:
   max_lead: 0.02                        # m the goal leads the measured pose at full deflection (<= limits.max_tracking_error)
   max_lead_angle_deg: 2.0               # deg the goal leads the measured orientation at full deflection
   enable_rotation: false                # false: mouse rotation is ignored and the tool orientation is held
+  # rotation_pivot_tool0_m: [0.0, 0.0, 0.400]  # example only: mouse rotation turns about this point
+  #                                      # [m, tool0 frame], e.g. the peg tip; needs enable_rotation: true and
+  #                                      # limits.max_orientation_deviation_deg. Rotation slows to about
+  #                                      # max_linear_velocity / |pivot| (0.125 rad/s at 0.05 m/s and 0.4 m)
 
 limits:                                 # applied to every commanded step (teleop, policy, homing)
   max_linear_velocity: 0.05             # m/s per axis; also the teleop top speed

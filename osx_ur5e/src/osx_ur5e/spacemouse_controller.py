@@ -53,6 +53,36 @@ def optional_limit(limits, key, ceiling):
     return float(value)
 
 
+def rotation_matrix(rotation_vector):
+    """Rodrigues: 3x3 rotation matrix of a rotation vector [rad]."""
+    v = np.asarray(rotation_vector, dtype=float)
+    angle = np.linalg.norm(v)
+    if angle < 1e-12:
+        return np.eye(3)
+    k = v / angle
+    K = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+    return np.eye(3) + np.sin(angle) * K + (1.0 - np.cos(angle)) * K @ K
+
+
+def teleop_pivot(cfg):
+    """teleop.rotation_pivot_tool0_m as an array [m, tool0 frame], or None when absent.
+
+    Requires teleop.enable_rotation and limits.max_orientation_deviation_deg; the pivot must be
+    0.05 to 1 m from tool0.
+    """
+    value = cfg["teleop"].get("rotation_pivot_tool0_m")
+    if value is None:
+        return None
+    if (not isinstance(value, (list, tuple)) or len(value) != 3 or
+            any(isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v) for v in value) or
+            not 0.05 <= np.linalg.norm(value) <= 1.0):
+        raise ValueError("teleop.rotation_pivot_tool0_m must be three finite numbers [m], 0.05 to 1 m from tool0")
+    if cfg["teleop"]["enable_rotation"] is not True or cfg["limits"].get("max_orientation_deviation_deg") is None:
+        raise ValueError("teleop.rotation_pivot_tool0_m requires teleop.enable_rotation: true and "
+                         "limits.max_orientation_deviation_deg")
+    return np.asarray(value, dtype=float)
+
+
 def make_tracker(limits, dt):
     """Build the TargetTracker from the `limits` config block."""
     linear_velocity = limits["max_linear_velocity"]
@@ -145,6 +175,7 @@ class SpaceMouseController:
         self.teleop_lead = np.array(3 * [teleop["max_lead"]] + 3 * [np.deg2rad(teleop["max_lead_angle_deg"])])
         if not teleop["enable_rotation"]:
             self.teleop_lead[3:] = 0.0
+        self.teleop_pivot = teleop_pivot(cfg)
 
         self.max_force = cfg["safety"]["max_force"]
         self.max_torque = cfg["safety"]["max_torque"]
@@ -297,6 +328,8 @@ class SpaceMouseController:
             delta = self.target_management.apply(delta, self.tracker.pose, state.pose)
         speed = ({} if not in_policy or self.policy_linear_velocity is None
                  else dict(linear_velocity_limit=self.policy_linear_velocity))
+        if self.mode is Mode.TELEOP and self.teleop_pivot is not None:
+            speed["pivot_tool0"] = self.teleop_pivot
         held = self.tracker.pose.copy() if in_policy else None
         try:
             target = self.tracker.step(
@@ -401,12 +434,19 @@ class SpaceMouseController:
         While the mouse is deflected the goal leads the measured pose by max_lead times the
         deflection, so the target cannot run away from a robot that lags behind. On release the
         goal becomes the measured pose at that moment and is held until the mouse moves again.
+
+        With teleop_pivot set, a rotation lead turns the measured pose about its pivot point, and a
+        delta that rotates is built by pivot_delta.
         """
         lead = reading.twist * self.teleop_lead
         target = self.tracker.pose
         if np.any(lead):
             self._teleop_moving = True
-            goal = np.concatenate([state.pose[:3] + lead[:3],
+            position = state.pose[:3] + lead[:3]
+            if self.teleop_pivot is not None and np.any(lead[3:]):
+                lever = self.tracker.rotation_matrix(state.pose[3:]) @ self.teleop_pivot
+                position = position + lever - rotation_matrix(lead[3:]) @ lever
+            goal = np.concatenate([position,
                                    rotate(state.pose[3:], lead[3:]) if np.any(lead[3:]) else target[3:]])
         else:
             if self._teleop_moving:
@@ -414,7 +454,35 @@ class SpaceMouseController:
                 orientation = state.pose[3:] if np.any(self.teleop_lead[3:]) else target[3:]
                 self._teleop_idle_goal = np.concatenate([state.pose[:3], orientation])
             goal = target if self._teleop_idle_goal is None else self._teleop_idle_goal
-        return np.concatenate([goal[:3] - target[:3], rotation_error(goal[3:], target[3:])])
+        delta = np.concatenate([goal[:3] - target[:3], rotation_error(goal[3:], target[3:])])
+        if self.teleop_pivot is not None and np.any(delta[3:]):
+            delta = self.pivot_delta(goal, target)
+        return delta
+
+    def pivot_delta(self, goal, target):
+        """The target -> goal motion as a pivot translation plus a rotation about the target's pivot
+        point, both scaled by one factor s <= 1 so the limiter's magnitude and velocity stages clip
+        no axis: [s * shift + lever - R(s * rotation) @ lever, s * rotation].
+        """
+        limiter = self.tracker.limiter
+        caps = np.r_[np.minimum(limiter.max_delta_translation, limiter.max_linear_velocity * self.dt),
+                     np.minimum(limiter.max_delta_rotation, limiter.max_angular_velocity * self.dt)]
+        lever = self.tracker.rotation_matrix(target[3:]) @ self.teleop_pivot
+        rotation = rotation_error(goal[3:], target[3:])
+        shift = goal[:3] + self.tracker.rotation_matrix(goal[3:]) @ self.teleop_pivot - target[:3] - lever
+
+        def scaled(s):
+            return np.r_[s * shift + lever - rotation_matrix(s * rotation) @ lever, s * rotation]
+        s = 1.0
+        delta = scaled(s)
+        # The tool0 delta is nearly linear in s; a few rescalings bring every axis within its cap.
+        for _ in range(20):
+            ratio = float(np.max(np.abs(delta) / caps))
+            if ratio <= 1.0:
+                break
+            s *= min(ratio ** -1, 1.0 - 1e-12)
+            delta = scaled(s)
+        return delta
 
     def _policy_expired(self):
         """True once the policy's last action may no longer be executed."""

@@ -194,7 +194,9 @@ class TargetTracker:
     deviation) from orientation_reference; like the workspace box, it never rotates the target
     on its own. The translation of that step is applied unchanged. With
     refuse_orientation_limit=True, a step whose rotation would be shortened raises
-    ValueError('ORIENTATION_BOUND_REACHED') instead and leaves the pose unchanged.
+    ValueError('ORIENTATION_BOUND_REACHED') instead and leaves the pose unchanged. With pivot_tool0
+    given, a shortened step's translation is corrected by (R_proposed - R_accepted) @ pivot_tool0,
+    so the target's pivot point moves as the unshortened step would have moved it.
     """
 
     def __init__(self, limiter, dt, workspace_min, workspace_max, max_tracking_error,
@@ -245,8 +247,16 @@ class TargetTracker:
                 high = middle
         return rotate(current, low * rotation_vector), True
 
+    @staticmethod
+    def rotation_matrix(quaternion):
+        """3x3 rotation matrix of an xyzw quaternion."""
+        x, y, z, w = np.asarray(quaternion, dtype=float) / np.linalg.norm(quaternion)
+        return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
     def step(self, delta, measured_pose, *, enforce_tracking_error=True, enforce_acceleration=True, dt_s=None,
-             linear_velocity_limit=None, refuse_orientation_limit=False):
+             linear_velocity_limit=None, refuse_orientation_limit=False, pivot_tool0=None):
         """Move by delta [dx dy dz rx ry rz] (base_link, m / rad), retaining motion/workspace limits.
 
         enforce_tracking_error=False skips only the target-to-measured translation lead cap.
@@ -256,6 +266,8 @@ class TargetTracker:
         refuse_orientation_limit=True raises ValueError('ORIENTATION_BOUND_REACHED') before the pose
         changes when the orientation bound would shorten this step's rotation. The limiter has
         already accepted the step's velocities by then; the caller resets it.
+        pivot_tool0 [m, tool0 frame] keeps the pivot point consistent when the orientation bound
+        shortens the rotation (see the class docstring).
         """
         if (np.asarray(delta).shape != (6,) or np.asarray(measured_pose).shape != (7,) or
                 self.pose is None or not all(np.isfinite(x).all() for x in (delta, measured_pose, self.pose))):
@@ -268,6 +280,11 @@ class TargetTracker:
             d_position, d_rotation = self.limiter.clip(
                 delta[:3], delta[3:], dt, max_delta_translation=linear_velocity_limit * dt,
                 enforce_acceleration=enforce_acceleration, max_linear_velocity=linear_velocity_limit)
+        orientation, orientation_limited = self.limit_rotation(self.pose[3:], d_rotation)
+        if pivot_tool0 is not None and orientation_limited:
+            proposed = rotate(self.pose[3:], d_rotation)
+            d_position = d_position + (self.rotation_matrix(proposed) - self.rotation_matrix(orientation)) @ \
+                np.asarray(pivot_tool0, dtype=float)
         current = self.pose[:3]
         # The box only blocks motion that leaves it or goes further out; it never pushes the target.
         position = np.clip(current + d_position,
@@ -285,7 +302,6 @@ class TargetTracker:
                 tracking_limited_goal_xyz_m=position.tolist(),
                 acceleration_limiting=bool(enforce_acceleration), tracking_limiting=bool(enforce_tracking_error),
                 internal_limiter_velocity_m_s=self.limiter._prev_linear_velocity.tolist())
-        orientation, orientation_limited = self.limit_rotation(self.pose[3:], d_rotation)
         refused = orientation_limited and refuse_orientation_limit
         if self.trace_enabled and self.max_orientation_deviation is not None:
             self.last_step_diagnostics.update(orientation_limited=orientation_limited, orientation_refused=refused,
