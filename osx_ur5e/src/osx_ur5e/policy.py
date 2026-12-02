@@ -14,6 +14,7 @@ class RobotState:
     joints: np.ndarray      # (6,) joint positions [rad]
     pose: np.ndarray        # (7,) tool0 in base_link: position [m], quaternion xyzw
     wrench: np.ndarray      # (6,) F/T sensor reading: force [N], torque [Nm]
+    target: np.ndarray | None = None  # (7,) commanded tool0 target in base_link; set only for act()
 
 
 class Policy:
@@ -30,6 +31,10 @@ class Policy:
 
     def act(self, state: RobotState) -> np.ndarray | None:
         """Return the (6,) delta for one period: base_link translation [m], rotation vector [rad].
+
+        The rotation vector turns the commanded orientation in base_link (left-multiplied) about
+        tool0. state.target is the commanded tool0 target at this call: the pose the delta is
+        applied to.
 
         Return None when no new action is available yet. The loop then holds: it keeps the
         current target while the previous action is still valid (see action_deadline), and

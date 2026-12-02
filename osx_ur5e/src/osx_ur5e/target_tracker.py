@@ -188,14 +188,22 @@ class TargetTracker:
     the workspace box, and max_tracking_error (see limit_lead). A policy-only experiment can
     explicitly skip the last limit or acceleration clipping for a step, retaining
     velocity and workspace limits. Without a step the target stays put.
+
+    With max_orientation_deviation [rad] set, the rotation of a step is also shortened so the
+    target orientation does not turn further than max(max_orientation_deviation, current
+    deviation) from orientation_reference; like the workspace box, it never rotates the target
+    on its own. The translation of that step is applied unchanged.
     """
 
-    def __init__(self, limiter, dt, workspace_min, workspace_max, max_tracking_error):
+    def __init__(self, limiter, dt, workspace_min, workspace_max, max_tracking_error,
+                 max_orientation_deviation=None):
         self.limiter = limiter
         self.dt = dt
         self.workspace_min = np.asarray(workspace_min, dtype=float)
         self.workspace_max = np.asarray(workspace_max, dtype=float)
         self.max_tracking_error = max_tracking_error
+        self.max_orientation_deviation = max_orientation_deviation
+        self.orientation_reference = None
         self.pose = None
         self.trace_enabled = False
         self.last_step_diagnostics = None
@@ -211,17 +219,50 @@ class TargetTracker:
     def in_workspace(self, position):
         return bool(np.all(position >= self.workspace_min) and np.all(position <= self.workspace_max))
 
-    def step(self, delta, measured_pose, *, enforce_tracking_error=True, enforce_acceleration=True, dt_s=None):
+    def orientation_deviation(self, quaternion):
+        """Angle [rad] between an xyzw orientation and orientation_reference."""
+        if self.orientation_reference is None:
+            raise ValueError('ORIENTATION_REFERENCE_REQUIRED')
+        return float(np.linalg.norm(rotation_error(quaternion, self.orientation_reference)))
+
+    def limit_rotation(self, current, rotation_vector):
+        """The orientation after the largest fraction of rotation_vector the orientation bound allows."""
+        rotation_vector = np.asarray(rotation_vector, dtype=float)
+        proposed = rotate(current, rotation_vector)
+        if self.max_orientation_deviation is None:
+            return proposed, False
+        radius = max(self.max_orientation_deviation, self.orientation_deviation(current))
+        if self.orientation_deviation(proposed) <= radius:
+            return proposed, False
+        low, high = 0.0, 1.0
+        for _ in range(40):
+            middle = 0.5 * (low + high)
+            if self.orientation_deviation(rotate(current, middle * rotation_vector)) <= radius:
+                low = middle
+            else:
+                high = middle
+        return rotate(current, low * rotation_vector), True
+
+    def step(self, delta, measured_pose, *, enforce_tracking_error=True, enforce_acceleration=True, dt_s=None,
+             linear_velocity_limit=None):
         """Move by delta [dx dy dz rx ry rz] (base_link, m / rad), retaining motion/workspace limits.
 
         enforce_tracking_error=False skips only the target-to-measured translation lead cap.
         enforce_acceleration=False skips only acceleration clipping in the action limiter.
+        linear_velocity_limit [m/s per axis] replaces the limiter's translation magnitude and
+        velocity limits for this step.
         """
         if (np.asarray(delta).shape != (6,) or np.asarray(measured_pose).shape != (7,) or
                 self.pose is None or not all(np.isfinite(x).all() for x in (delta, measured_pose, self.pose))):
             raise ValueError('FINITE_TRACKER_STATE_REQUIRED')
-        d_position, d_rotation = self.limiter.clip(
-            delta[:3], delta[3:], self.dt if dt_s is None else dt_s, enforce_acceleration=enforce_acceleration)
+        dt = self.dt if dt_s is None else dt_s
+        if linear_velocity_limit is None:
+            d_position, d_rotation = self.limiter.clip(
+                delta[:3], delta[3:], dt, enforce_acceleration=enforce_acceleration)
+        else:
+            d_position, d_rotation = self.limiter.clip(
+                delta[:3], delta[3:], dt, max_delta_translation=linear_velocity_limit * dt,
+                enforce_acceleration=enforce_acceleration, max_linear_velocity=linear_velocity_limit)
         current = self.pose[:3]
         # The box only blocks motion that leaves it or goes further out; it never pushes the target.
         position = np.clip(current + d_position,
@@ -239,5 +280,9 @@ class TargetTracker:
                 tracking_limited_goal_xyz_m=position.tolist(),
                 acceleration_limiting=bool(enforce_acceleration), tracking_limiting=bool(enforce_tracking_error),
                 internal_limiter_velocity_m_s=self.limiter._prev_linear_velocity.tolist())
-        self.pose = np.concatenate([position, rotate(self.pose[3:], d_rotation)])
+        orientation, orientation_limited = self.limit_rotation(self.pose[3:], d_rotation)
+        if self.trace_enabled and self.max_orientation_deviation is not None:
+            self.last_step_diagnostics.update(orientation_limited=orientation_limited,
+                                              orientation_deviation_rad=self.orientation_deviation(orientation))
+        self.pose = np.concatenate([position, orientation])
         return self.pose.copy()

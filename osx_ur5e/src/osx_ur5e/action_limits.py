@@ -62,11 +62,13 @@ class DeltaActionLimiter:
         self.last_clip_triggers = {"translation": [], "orientation": []}
 
     def clip(self, delta_translation, delta_orientation, dt,
-             max_delta_translation=None, max_delta_rotation=None, *, enforce_acceleration=True):
+             max_delta_translation=None, max_delta_rotation=None, *, enforce_acceleration=True,
+             max_linear_velocity=None):
         """Return velocity/acceleration-limited copies of the input deltas.
 
         ``max_delta_translation`` / ``max_delta_rotation`` optionally override the
-        configured magnitude limits for this call (e.g. slower homing moves).
+        configured magnitude limits for this call (e.g. slower homing moves), and
+        ``max_linear_velocity`` the configured linear velocity limit.
         enforce_acceleration=False skips acceleration only; magnitude and velocity
         limits still apply, and the accepted velocity remains the next step's history.
         """
@@ -82,9 +84,11 @@ class DeltaActionLimiter:
         if max_delta_rotation is None:
             max_delta_rotation = self.max_delta_rotation
 
+        linear_velocity = (self.max_linear_velocity if max_linear_velocity is None
+                           else _as_limit_array(max_linear_velocity))
         clipped_translation, self._prev_linear_velocity, trans_triggers = self._clip_axis(
             delta_translation, dt, max_delta_translation,
-            self.max_linear_velocity, self.max_linear_acceleration if enforce_acceleration else None,
+            linear_velocity, self.max_linear_acceleration if enforce_acceleration else None,
             self._prev_linear_velocity)
         clipped_orientation, self._prev_angular_velocity, ori_triggers = self._clip_axis(
             delta_orientation, dt, max_delta_rotation,

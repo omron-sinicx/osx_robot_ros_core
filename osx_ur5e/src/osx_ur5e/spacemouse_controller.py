@@ -43,6 +43,16 @@ def configure_controller(arm, mode, stiffness, p_gains, d_gains, error_scale, it
     arm.set_solver_parameters(error_scale=error_scale, iterations=iterations)
 
 
+def optional_limit(limits, key, ceiling):
+    """A finite positive optional `limits` value no larger than ceiling, or None when absent."""
+    value = limits.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or not 0 < value <= ceiling:
+        raise ValueError(f"limits.{key} must be a finite number in (0, {ceiling}]")
+    return float(value)
+
+
 def make_tracker(limits, dt):
     """Build the TargetTracker from the `limits` config block."""
     linear_velocity = limits["max_linear_velocity"]
@@ -55,11 +65,13 @@ def make_tracker(limits, dt):
         max_angular_velocity=angular_velocity,
         max_angular_acceleration=np.deg2rad(limits["max_angular_acceleration_deg"]))
     workspace = limits["workspace"]
+    bound_deg = optional_limit(limits, "max_orientation_deviation_deg", 180.0)
     return TargetTracker(
         limiter, dt,
         workspace_min=[workspace[axis][0] for axis in "xyz"],
         workspace_max=[workspace[axis][1] for axis in "xyz"],
-        max_tracking_error=limits["max_tracking_error"])
+        max_tracking_error=limits["max_tracking_error"],
+        max_orientation_deviation=None if bound_deg is None else np.deg2rad(bound_deg))
 
 
 def select_home(cfg, home_config=None, pose=None, default_config=None):
@@ -121,6 +133,8 @@ class SpaceMouseController:
         if type(self.policy_tracking_cap_enabled) is not bool or type(self.policy_acceleration_limit_enabled) is not bool:
             raise ValueError("limits.policy_tracking_cap_enabled / policy_acceleration_limit_enabled must be true or false")
         self.tracker = make_tracker(limits, self.dt)
+        # Policy-only translation speed cap [m/s per axis]; None keeps max_linear_velocity.
+        self.policy_linear_velocity = optional_limit(limits, "policy_max_linear_velocity", 0.25)
 
         options = PolicyTargetManager.validate(cfg.get("policy_target_management"))
         if options is not None and not self.policy_acceleration_limit_enabled:
@@ -143,6 +157,9 @@ class SpaceMouseController:
         self.home_orientation_tolerance = np.deg2rad(home["orientation_tolerance_deg"])
         if not self.tracker.in_workspace(self.home_pose[:3]):
             rospy.logwarn(f"Home position {self.home_pose[:3].round(3)} is outside the workspace box")
+        if limits.get("max_orientation_deviation_deg") is not None:
+            # The orientation bound is measured from the Home orientation of this launch.
+            self.tracker.orientation_reference = self.home_pose[3:].copy()
 
         self.policy_ticks = max(1, round(policy.period_s * self.rate_hz)) if policy else 1
         self.right_tap = RightTap()
@@ -175,6 +192,10 @@ class SpaceMouseController:
         if not self.tracker.in_workspace(state.pose[:3]):
             rospy.logwarn(f"Start position {state.pose[:3].round(3)} is outside the workspace box; "
                           "only motion back toward it is allowed")
+        if (getattr(self.tracker, "max_orientation_deviation", None) is not None and
+                self.tracker.orientation_deviation(state.pose[3:]) > self.tracker.max_orientation_deviation):
+            rospy.logwarn("Start orientation is outside the orientation bound around Home; "
+                          "only rotation back toward it is allowed")
         self.arm.activate_cartesian_controller()
         try:
             with ExitKeys() as keys:
@@ -274,11 +295,13 @@ class SpaceMouseController:
         in_policy = self.mode is Mode.POLICY
         if self.target_management is not None and in_policy:
             delta = self.target_management.apply(delta, self.tracker.pose, state.pose)
+        speed = ({} if not in_policy or self.policy_linear_velocity is None
+                 else dict(linear_velocity_limit=self.policy_linear_velocity))
         try:
             target = self.tracker.step(
                 delta, state.pose,
                 enforce_tracking_error=not in_policy or self.policy_tracking_cap_enabled,
-                enforce_acceleration=not in_policy or self.policy_acceleration_limit_enabled)
+                enforce_acceleration=not in_policy or self.policy_acceleration_limit_enabled, **speed)
         except (ValueError, FloatingPointError) as exc:
             self.policy_fault(state, exc)
             return
@@ -402,7 +425,8 @@ class SpaceMouseController:
             self._discard_policy_motion(state)
             # Try a newly delivered action on this same tick; an expired one is never reused.
         if self._policy_ticks_left == 0:
-            action = self.policy.act(state)
+            action = self.policy.act(RobotState(stamp=state.stamp, joints=state.joints, pose=state.pose,
+                                                wrench=state.wrench, target=self.tracker.pose.copy()))
             waiting = action is None
             delta = np.zeros(6) if waiting else np.asarray(action, dtype=float)
             if delta.shape != (6,) or not np.isfinite(delta).all():
