@@ -25,6 +25,8 @@ class Policy:
     """
 
     period_s = 0.05
+    # True for a policy whose deltas rotate: its steps run at limits.policy_max_linear_velocity.
+    uses_rotation = False
 
     def reset(self, state: RobotState) -> None:
         """Start a new episode; called each time the operator engages the policy."""

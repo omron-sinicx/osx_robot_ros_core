@@ -163,8 +163,10 @@ class SpaceMouseController:
         if type(self.policy_tracking_cap_enabled) is not bool or type(self.policy_acceleration_limit_enabled) is not bool:
             raise ValueError("limits.policy_tracking_cap_enabled / policy_acceleration_limit_enabled must be true or false")
         self.tracker = make_tracker(limits, self.dt)
-        # Policy-only translation speed cap [m/s per axis]; None keeps max_linear_velocity.
-        self.policy_linear_velocity = optional_limit(limits, "policy_max_linear_velocity", 0.25)
+        # Translation speed cap [m/s per axis] for the steps of a rotating policy (Policy.uses_rotation);
+        # None keeps max_linear_velocity, which a translation-only policy always uses.
+        cap = optional_limit(limits, "policy_max_linear_velocity", 0.25)
+        self.policy_linear_velocity = cap if getattr(policy, "uses_rotation", False) is True else None
 
         options = PolicyTargetManager.validate(cfg.get("policy_target_management"))
         if options is not None and not self.policy_acceleration_limit_enabled:

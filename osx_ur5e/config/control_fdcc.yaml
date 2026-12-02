@@ -27,7 +27,7 @@ teleop:
   enable_rotation: false                # false: mouse rotation is ignored and the tool orientation is held
   # rotation_pivot_tool0_m: [0.0, 0.0, 0.400]  # example only: mouse rotation turns about this point
   #                                      # [m, tool0 frame], e.g. the peg tip; needs enable_rotation: true and
-  #                                      # limits.max_orientation_deviation_deg. Rotation slows to about
+  #                                      # limits.max_orientation_deviation_deg (shipped). Rotation slows to about
   #                                      # max_linear_velocity / |pivot| (0.125 rad/s at 0.05 m/s and 0.4 m)
 
 limits:                                 # applied to every commanded step (teleop, policy, homing)
@@ -37,13 +37,15 @@ limits:                                 # applied to every commanded step (teleo
   max_angular_acceleration_deg: 1440.0  # deg/s^2 per axis
   max_tracking_error: 0.02              # manual/Home target-to-measured lead cap
   policy_tracking_cap_enabled: false   # POLICY default: no target-to-measured lead cap
-  # Examples only; set both from the simulation's measured envelope of the policy's action contract.
-  # A 6-DoF peg-tip policy (L 0.400 m, 0.2/0.2/0.4 rad/s) needs a POLICY cap of at least 0.152 m/s with
-  # a 10 deg bound and 0.164 m/s with 15 deg.
-  # max_orientation_deviation_deg: 10.0  # optional: commanded orientation stays within this angle of the
-  #                                      # launch's Home orientation; required by 6-DoF (rotating) policies.
-  #                                      # POLICY stops at the bound and holds; teleop and Home are shortened
-  # policy_max_linear_velocity: 0.152    # optional, POLICY only: m/s per axis replacing max_linear_velocity
+  max_orientation_deviation_deg: 30.0   # commanded orientation stays within this angle of the launch's Home
+                                        # orientation; required by rotating (6-DoF) policies. POLICY stops at
+                                        # the bound and holds; teleop and Home are shortened. Steps without
+                                        # rotation are never limited
+  policy_max_linear_velocity: 0.10      # m/s per axis for the steps of a rotating policy, replacing
+                                        # max_linear_velocity; translation-only policies (C2), teleop and Home
+                                        # keep max_linear_velocity. A 6-DoF peg-tip contract (L 0.400 m,
+                                        # 0.2/0.2/0.4 rad/s) requests up to 193.6 mm/s within the 30 deg bound,
+                                        # so its package declares this cap in action_spec.command_path
   workspace:                            # box for the commanded tool0 position
     x: [-0.25, 0.25]
     y: [0.21, 0.71]

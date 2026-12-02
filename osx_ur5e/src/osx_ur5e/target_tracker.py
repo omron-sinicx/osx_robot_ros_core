@@ -233,7 +233,9 @@ class TargetTracker:
         """The orientation after the largest fraction of rotation_vector the orientation bound allows."""
         rotation_vector = np.asarray(rotation_vector, dtype=float)
         proposed = rotate(current, rotation_vector)
-        if self.max_orientation_deviation is None:
+        # A step without rotation is never limited: rotate() renormalises, and comparing that rounding
+        # against the current deviation would refuse translation-only steps beyond the bound.
+        if self.max_orientation_deviation is None or not np.any(rotation_vector):
             return proposed, False
         radius = max(self.max_orientation_deviation, self.orientation_deviation(current))
         if self.orientation_deviation(proposed) <= radius:
