@@ -45,9 +45,14 @@ def apply_payload(arm, payload, *, sleep=None, clock=time.monotonic):
     if not services.activate_ros_control_on_ur():
         raise RuntimeError("Payload not set: the External Control program is not running")
     from ur_control import conversions
+    proxy = services.set_payload_srv
+    # ur_msgs/SetPayload names the mass field `mass` or `payload` depending on its version.
+    slots = getattr(getattr(proxy, "request_class", None), "__slots__", None)
+    mass_field = "mass" if isinstance(slots, (list, tuple)) and "mass" in slots else "payload"
+    record["mass_field"] = mass_field
     try:
-        response = services.set_payload_srv(payload=payload["mass_kg"],
-                                            center_of_gravity=conversions.to_vector3(payload["center_of_gravity_m"]))
+        response = proxy(**{mass_field: payload["mass_kg"],
+                            "center_of_gravity": conversions.to_vector3(payload["center_of_gravity_m"])})
     except Exception as exc:
         raise RuntimeError(f"Payload not set: ur_hardware_interface/set_payload failed: {exc}") from exc
     if getattr(response, "success", None) is not True:
