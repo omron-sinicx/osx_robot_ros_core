@@ -29,6 +29,7 @@ import yaml
 from sensor_msgs.msg import JointState
 
 from osx_ur5e import go_home
+from osx_ur5e.payload import apply_payload, payload_settings
 from ur_control.arm import Arm
 from ur_control.constants import JOINT_ORDER, JOINT_POSITION_TRAJECTORY_CONTROLLER, ExecutionResult
 
@@ -87,6 +88,7 @@ def main():
     cfg = yaml.safe_load(args.config.read_text())
     target = go_home.target_joints(cfg, args.pose)
     limits = go_home.settings(cfg, args.max_delta_deg, args.speed_scale)
+    payload = payload_settings(cfg)
 
     rospy.init_node("go_home")
     # A dry run only reads the joint states: skip_ros_control leaves the pendant
@@ -115,6 +117,14 @@ def main():
         print(f"Refused: '{arm.running_controller_name}' is running. Stop the program that uses it first.",
               file=sys.stderr)
         return 1
+    # Starting External Control resets the payload to the installation default.
+    if payload is not None:
+        try:
+            apply_payload(arm, payload)
+        except RuntimeError as error:
+            print(f"Refused: {error}", file=sys.stderr)
+            return 1
+        print(f"Payload set: {payload['mass_kg']} kg at {payload['center_of_gravity_m']} m.", flush=True)
     # Plan again from the current joints: the arm may have moved during the preview.
     result = go_home.plan(arm.joint_angles(), target, limits)
     if not result["within_cap"]:

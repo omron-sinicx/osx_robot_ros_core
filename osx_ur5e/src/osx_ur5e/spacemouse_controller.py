@@ -21,6 +21,7 @@ import yaml
 from osx_ur5e import go_home
 from osx_ur5e.action_limits import DeltaActionLimiter
 from osx_ur5e.keyboard import ExitKeys
+from osx_ur5e.payload import apply_payload, payload_settings
 from osx_ur5e.policy import Policy, RobotState
 from osx_ur5e.spacemouse import RightTap, SpaceMouse
 from osx_ur5e.target_tracker import TargetTracker, PolicyTargetManager, limit_norm, rotate, rotation_error
@@ -179,6 +180,10 @@ class SpaceMouseController:
             self.teleop_lead[3:] = 0.0
         self.teleop_pivot = teleop_pivot(cfg)
 
+        # Set on the arm in run(), immediately before the F/T zero; None leaves the controller's payload.
+        self.payload = payload_settings(cfg)
+        self.payload_result = None
+
         self.max_force = cfg["safety"]["max_force"]
         self.max_torque = cfg["safety"]["max_torque"]
 
@@ -219,6 +224,9 @@ class SpaceMouseController:
         # URServices methods return True whenever use_real_robot is false (Gazebo), so the
         # protective-stop query is only meaningful on the real robot.
         on_real_robot = self.arm.dashboard_services.use_real_robot
+        if self.payload is not None:
+            self.payload_result = apply_payload(self.arm, self.payload)
+            rospy.loginfo(f"Payload set: {self.payload['mass_kg']} kg at {self.payload['center_of_gravity_m']} m")
         self.arm.zero_ft_sensor()
         state = self.read_state()
         self.tracker.reanchor(state.pose)
@@ -242,6 +250,11 @@ class SpaceMouseController:
                         break
                     if on_real_robot and self.arm.dashboard_services.is_protective_stopped():
                         rospy.logerr("Protective stop: exiting")
+                        break
+                    if (self.payload is not None and on_real_robot and
+                            not self.arm.dashboard_services.ur_ros_control_running_on_robot):
+                        rospy.logerr("External Control program stopped; a restart resets the payload to the "
+                                     "installation default: exiting")
                         break
                     start = time.monotonic()
                     self.tick()
@@ -614,6 +627,7 @@ def run_controller(cfg, load_policy=None, setup=None):
     """
     from ur_control.fzi_cartesian_compliance_controller import CompliantController
 
+    payload_settings(cfg)
     mouse = SpaceMouse(**cfg["spacemouse"])
     policy = cleanup = None
     try:

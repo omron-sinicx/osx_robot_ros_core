@@ -51,6 +51,16 @@ limits:                                 # applied to every commanded step (teleo
     y: [0.21, 0.71]
     z: [0.425, 1.0]
 
+payload:                                # set on the arm at every launch, after External Control starts and
+                                        # before the F/T zero; without this block the UR controller uses the
+                                        # installation's default payload, which it re-applies at each program start.
+                                        # For the Robotiq 2F-140 + soft wrist with its cables tied (ladder of
+                                        # 2026-12-02 18:11). Change or remove it when the tool changes, and take a
+                                        # new ladder: a calibration ladder is valid only for its active payload.
+  mass_kg: 2.0
+  center_of_gravity_m: [0.004, -0.002, 0.080]   # tool0 frame
+  # adapter only, no gripper (UR wizard): mass_kg: 0.140, center_of_gravity_m: [0.022, -0.046, 0.020]
+
 safety:
   max_force: 50.0                       # N; above this, hold the pose until a RIGHT tap
   max_torque: 5.0                       # Nm
