@@ -192,7 +192,9 @@ class TargetTracker:
     With max_orientation_deviation [rad] set, the rotation of a step is also shortened so the
     target orientation does not turn further than max(max_orientation_deviation, current
     deviation) from orientation_reference; like the workspace box, it never rotates the target
-    on its own. The translation of that step is applied unchanged.
+    on its own. The translation of that step is applied unchanged. With
+    refuse_orientation_limit=True, a step whose rotation would be shortened raises
+    ValueError('ORIENTATION_BOUND_REACHED') instead and leaves the pose unchanged.
     """
 
     def __init__(self, limiter, dt, workspace_min, workspace_max, max_tracking_error,
@@ -244,13 +246,16 @@ class TargetTracker:
         return rotate(current, low * rotation_vector), True
 
     def step(self, delta, measured_pose, *, enforce_tracking_error=True, enforce_acceleration=True, dt_s=None,
-             linear_velocity_limit=None):
+             linear_velocity_limit=None, refuse_orientation_limit=False):
         """Move by delta [dx dy dz rx ry rz] (base_link, m / rad), retaining motion/workspace limits.
 
         enforce_tracking_error=False skips only the target-to-measured translation lead cap.
         enforce_acceleration=False skips only acceleration clipping in the action limiter.
         linear_velocity_limit [m/s per axis] replaces the limiter's translation magnitude and
         velocity limits for this step.
+        refuse_orientation_limit=True raises ValueError('ORIENTATION_BOUND_REACHED') before the pose
+        changes when the orientation bound would shorten this step's rotation. The limiter has
+        already accepted the step's velocities by then; the caller resets it.
         """
         if (np.asarray(delta).shape != (6,) or np.asarray(measured_pose).shape != (7,) or
                 self.pose is None or not all(np.isfinite(x).all() for x in (delta, measured_pose, self.pose))):
@@ -281,8 +286,11 @@ class TargetTracker:
                 acceleration_limiting=bool(enforce_acceleration), tracking_limiting=bool(enforce_tracking_error),
                 internal_limiter_velocity_m_s=self.limiter._prev_linear_velocity.tolist())
         orientation, orientation_limited = self.limit_rotation(self.pose[3:], d_rotation)
+        refused = orientation_limited and refuse_orientation_limit
         if self.trace_enabled and self.max_orientation_deviation is not None:
-            self.last_step_diagnostics.update(orientation_limited=orientation_limited,
+            self.last_step_diagnostics.update(orientation_limited=orientation_limited, orientation_refused=refused,
                                               orientation_deviation_rad=self.orientation_deviation(orientation))
+        if refused:
+            raise ValueError('ORIENTATION_BOUND_REACHED')
         self.pose = np.concatenate([position, orientation])
         return self.pose.copy()

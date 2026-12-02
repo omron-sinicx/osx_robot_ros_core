@@ -33,9 +33,13 @@ limits:                                 # applied to every commanded step (teleo
   max_angular_acceleration_deg: 1440.0  # deg/s^2 per axis
   max_tracking_error: 0.02              # manual/Home target-to-measured lead cap
   policy_tracking_cap_enabled: false   # POLICY default: no target-to-measured lead cap
+  # Examples only; set both from the simulation's measured envelope of the policy's action contract.
+  # A 6-DoF peg-tip policy (L 0.400 m, 0.2/0.2/0.4 rad/s) needs a POLICY cap of at least 0.152 m/s with
+  # a 10 deg bound and 0.164 m/s with 15 deg.
   # max_orientation_deviation_deg: 10.0  # optional: commanded orientation stays within this angle of the
-  #                                      # launch's Home orientation; required by 6-DoF (rotating) policies
-  # policy_max_linear_velocity: 0.13     # optional, POLICY only: m/s per axis replacing max_linear_velocity
+  #                                      # launch's Home orientation; required by 6-DoF (rotating) policies.
+  #                                      # POLICY stops at the bound and holds; teleop and Home are shortened
+  # policy_max_linear_velocity: 0.152    # optional, POLICY only: m/s per axis replacing max_linear_velocity
   workspace:                            # box for the commanded tool0 position
     x: [-0.25, 0.25]
     y: [0.21, 0.71]

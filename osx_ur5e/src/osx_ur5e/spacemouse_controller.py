@@ -297,13 +297,18 @@ class SpaceMouseController:
             delta = self.target_management.apply(delta, self.tracker.pose, state.pose)
         speed = ({} if not in_policy or self.policy_linear_velocity is None
                  else dict(linear_velocity_limit=self.policy_linear_velocity))
+        held = self.tracker.pose.copy() if in_policy else None
         try:
             target = self.tracker.step(
                 delta, state.pose,
                 enforce_tracking_error=not in_policy or self.policy_tracking_cap_enabled,
-                enforce_acceleration=not in_policy or self.policy_acceleration_limit_enabled, **speed)
+                enforce_acceleration=not in_policy or self.policy_acceleration_limit_enabled,
+                refuse_orientation_limit=in_policy, **speed)
         except (ValueError, FloatingPointError) as exc:
-            self.policy_fault(state, exc)
+            if in_policy and str(exc) == 'ORIENTATION_BOUND_REACHED':
+                self.orientation_bound_fault(state, exc, held)
+            else:
+                self.policy_fault(state, exc)
             return
         if in_policy:
             try:
@@ -365,6 +370,18 @@ class SpaceMouseController:
     def policy_fault(self, state, error):
         rospy.logerr(f"Policy failed: {error}; holding measured pose")
         self.switch_mode(Mode.FAULT, state)
+        self.publish_target(self.tracker.pose)
+
+    def orientation_bound_fault(self, state, error, held):
+        """Stop the policy at the orientation bound and hold the target published before the refused step.
+
+        switch_mode re-anchors, which clears the limiter's velocity history; the pose is then set
+        back to `held`, so no part of the refused step is published.
+        """
+        rospy.logerr(f"Policy stopped: {error}; holding the last target. Tap RIGHT to resume teleoperation.")
+        self.switch_mode(Mode.FAULT, state)
+        self.tracker.pose = np.asarray(held, dtype=float).copy()
+        self.last_reason = "orientation_bound_hold"
         self.publish_target(self.tracker.pose)
 
     def _reset_mode_state(self):
