@@ -35,8 +35,10 @@ limits:                                 # applied to every commanded step (teleo
   max_linear_acceleration: 5.0          # m/s^2 per axis
   max_angular_velocity_deg: 30.0        # deg/s per axis
   max_angular_acceleration_deg: 1440.0  # deg/s^2 per axis
-  max_tracking_error: 0.02              # manual/Home target-to-measured lead cap
-  policy_tracking_cap_enabled: false   # POLICY default: no target-to-measured lead cap
+  max_tracking_error: 0.02              # m; a step is shortened so the target leads the measured tool0 position
+                                        # by at most this (a lead it already has is kept)
+  policy_tracking_cap_enabled: true     # POLICY steps obey max_tracking_error like manual operation and Home;
+                                        # false lifts the cap for POLICY only
   max_orientation_deviation_deg: 30.0   # commanded orientation stays within this angle of the launch's Home
                                         # orientation; required by rotating (6-DoF) policies. POLICY stops at
                                         # the bound and holds; teleop and Home are shortened. Steps without
