@@ -6,7 +6,7 @@
     <DockSplitter count="1" orientation="-" sizes="1">
      <DockArea name="...">
       <plot flip_x="false" flip_y="false" line_width="1.0" mode="TimeSeries">
-       <range bottom="0.000000" left="6.253586" right="11.253570" top="60.000000"/>
+       <range bottom="0.000000" left="7063.498137" right="7068.496545" top="60.000000"/>
        <limitY max="60" min="0"/>
        <curve color="#ff0025" name="/wrench/filtered/norm/data"/>
       </plot>
@@ -14,7 +14,31 @@
     </DockSplitter>
    </Container>
   </Tab>
-  <currentTabIndex index="0"/>
+  <Tab containers="1" tab_name="tab2">
+   <Container>
+    <DockSplitter count="2" orientation="-" sizes="0.5;0.5">
+     <DockArea name="...">
+      <plot flip_x="false" flip_y="false" line_width="1.0" mode="TimeSeries">
+       <range bottom="-20.000000" left="7063.497835" right="7068.496581" top="20.000000"/>
+       <limitY max="20" min="-20"/>
+       <curve color="#1f77b4" name="/wrench/filtered/wrench/force/x"/>
+       <curve color="#d62728" name="/wrench/filtered/wrench/force/y"/>
+       <curve color="#1ac938" name="/wrench/filtered/wrench/force/z"/>
+      </plot>
+     </DockArea>
+     <DockArea name="...">
+      <plot flip_x="false" flip_y="false" line_width="1.0" mode="TimeSeries">
+       <range bottom="-2.000000" left="7063.497835" right="7068.496581" top="2.000000"/>
+       <limitY max="2" min="-2"/>
+       <curve color="#ff7f0e" name="/wrench/filtered/wrench/torque/x"/>
+       <curve color="#f14cc1" name="/wrench/filtered/wrench/torque/y"/>
+       <curve color="#9467bd" name="/wrench/filtered/wrench/torque/z"/>
+      </plot>
+     </DockArea>
+    </DockSplitter>
+   </Container>
+  </Tab>
+  <currentTabIndex index="1"/>
  </tabbed_widget>
  <use_relative_time_offset enabled="1"/>
  <streaming_buffer_size value="5"/>
@@ -144,7 +168,6 @@ end
  </Plugins>
  <!-- - - - - - - - - - - - - - - -->
  <previouslyLoaded_Datafiles/>
- <previouslyLoaded_Streamer name="ROS Topic Subscriber"/>
  <!-- - - - - - - - - - - - - - - -->
  <customMathEquations/>
  <snippets/>

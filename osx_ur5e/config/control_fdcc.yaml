@@ -64,8 +64,8 @@ payload:                                # set on the arm at every launch, after 
   # adapter only, no gripper (UR wizard): mass_kg: 0.140, center_of_gravity_m: [0.022, -0.046, 0.020]
 
 safety:
-  max_force: 50.0                       # N; above this, hold the pose until a RIGHT tap
-  max_torque: 5.0                       # Nm
+  max_force: 60.0                       # N; above this, hold the pose until a RIGHT tap
+  max_torque: 11.0                       # Nm
 
 home:
   joints: [1.2509270906448364, -1.0848901134780427, 0.7676413694964808, -1.2516630750945588, -1.5621627012835901, 0.49594929814338684]
@@ -96,4 +96,7 @@ go_home:                                # scripts/go_home.py: joint-space move w
 
 poses:                                  # extra named joint poses [rad] for go_home.py --pose NAME
   # Policy start pose "Successful Start Position Test 1", measured 2026-11-17T10:42:25.371871+09:00.
-  test1: [1.3305965662002563, -1.398562417631485, 1.4316061178790491, -1.5899936161436976, -1.564448658620016, 0.5806766748428345]
+  # test1: [1.3305965662002563, -1.398562417631485, 1.4316061178790491, -1.5899936161436976, -1.564448658620016, 0.5806766748428345]
+  test1: [1.337, -1.6559, 1.6565, -1.5697, -1.5629, 0.5707]
+  test2: [1.4051, -1.4726, 1.4384, -1.536, -1.5629, 0.7026]
+  
